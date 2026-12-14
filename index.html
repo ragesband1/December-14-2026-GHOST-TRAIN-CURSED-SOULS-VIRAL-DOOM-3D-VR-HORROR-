@@ -1,0 +1,1561 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>GHOST TRAIN: CURSED SOULS & VIRAL DOOM (3D VR HORROR)</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Google Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Creepster&family=Inter:wght@400;600;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --neon-red: #ff1e56;
+      --neon-cyan: #00f5d4;
+      --neon-purple: #b5179e;
+      --neon-gold: #ffd166;
+    }
+    * {
+      box-sizing: border-box;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    body, html {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #050308;
+      font-family: 'Inter', sans-serif;
+      color: #f8fafc;
+    }
+    .font-cyber { font-family: 'Orbitron', sans-serif; }
+    .font-horror { font-family: 'Creepster', cursive; letter-spacing: 0.06em; }
+
+    /* CRT Scanlines & VR Vignette */
+    .vr-vignette {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at center, transparent 52%, rgba(0, 0, 0, 0.88) 100%);
+      z-index: 5;
+    }
+    .scanlines {
+      pointer-events: none;
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.28) 50%);
+      background-size: 100% 4px;
+      z-index: 6;
+    }
+
+    /* Horror Glitch & Shake */
+    @keyframes horrorShake {
+      0%, 100% { transform: translate(0, 0) rotate(0deg); }
+      10% { transform: translate(-8px, -6px) rotate(-1deg); }
+      20% { transform: translate(8px, 4px) rotate(1deg); }
+      30% { transform: translate(-10px, 6px) rotate(0deg); }
+      40% { transform: translate(10px, -4px) rotate(1deg); }
+      50% { transform: translate(-6px, 8px) rotate(-1deg); }
+      60% { transform: translate(6px, -8px) rotate(0deg); }
+      70% { transform: translate(-8px, -4px) rotate(1deg); }
+      80% { transform: translate(8px, 6px) rotate(-1deg); }
+      90% { transform: translate(-4px, -6px) rotate(0deg); }
+    }
+    .shake-active {
+      animation: horrorShake 0.45s cubic-bezier(.36,.07,.19,.97) both infinite;
+    }
+
+    @keyframes pulseDanger {
+      0%, 100% { box-shadow: 0 0 18px rgba(255, 30, 86, 0.65), inset 0 0 12px rgba(255, 30, 86, 0.4); }
+      50% { box-shadow: 0 0 36px rgba(255, 30, 86, 1), inset 0 0 24px rgba(255, 30, 86, 0.8); }
+    }
+    .danger-pulse {
+      animation: pulseDanger 0.7s infinite;
+    }
+
+    /* Custom Scrollbar for History */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 10, 25, 0.8); }
+    ::-webkit-scrollbar-thumb { background: #ff1e56; border-radius: 9999px; }
+
+    /* VR Split Stereoscopic Mode */
+    .vr-split-line {
+      display: none;
+    }
+    body.vr-mode .vr-split-line {
+      display: block;
+      position: fixed;
+      top: 0;
+      bottom: 0;
+      left: 50%;
+      width: 4px;
+      background: #000;
+      box-shadow: 0 0 15px #00f5d4;
+      z-index: 40;
+      pointer-events: none;
+    }
+    body.vr-mode #hud-container {
+      border: 3px solid rgba(0, 245, 212, 0.35);
+      border-radius: 28px;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 3D WebGL Canvas -->
+  <div id="canvas-container" class="fixed inset-0 w-full h-full z-0"></div>
+
+  <!-- VR Vignette, Scanlines & Red Jumpscare Overlay -->
+  <div class="vr-vignette"></div>
+  <div class="scanlines"></div>
+  <div class="vr-split-line"></div>
+  <div id="jumpscare-flash" class="pointer-events-none fixed inset-0 bg-red-600/0 transition-colors duration-100 z-30"></div>
+
+  <!-- Main Interactive UI Container -->
+  <div id="hud-container" class="relative z-10 w-full h-full flex flex-col justify-between p-3 sm:p-5 pointer-events-none">
+
+    <!-- TOP BAR: System Controls, VR Toggle, Audio/Voice, History -->
+    <header class="flex flex-wrap items-center justify-between gap-2 pointer-events-auto">
+      <div class="flex items-center gap-2 sm:gap-3 bg-black/75 backdrop-blur-md border border-rose-500/40 px-3 py-2 rounded-2xl shadow-lg">
+        <span class="w-3 h-3 rounded-full bg-rose-500 animate-ping"></span>
+        <div>
+          <h1 class="font-cyber text-xs sm:text-sm md:text-base font-black tracking-wider text-rose-400">GHOST TRAIN // VR HORROR</h1>
+          <p class="text-[10px] sm:text-xs text-slate-400">Drag/Move Mouse to Look in 3D • Levels 1–100</p>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5 sm:gap-2">
+        <!-- VR Headset Mode Toggle -->
+        <button id="btn-vr-toggle" class="px-3 py-2 rounded-xl bg-cyan-950/80 hover:bg-cyan-800/80 border border-cyan-400/50 text-cyan-300 font-cyber text-xs font-bold transition shadow-md flex items-center gap-1.5">
+          <span>🥽 VR VIEW:</span><span id="vr-status">OFF</span>
+        </button>
+
+        <!-- Audio & AI Voice Toggle -->
+        <button id="btn-audio-toggle" class="px-3 py-2 rounded-xl bg-purple-950/80 hover:bg-purple-800/80 border border-purple-400/50 text-purple-200 font-cyber text-xs font-bold transition shadow-md flex items-center gap-1.5">
+          <span id="audio-icon">🔊</span><span class="hidden sm:inline">AUDIO & AI VOICE</span>
+        </button>
+
+        <!-- Permanent Hall of Fame & Run History -->
+        <button id="btn-open-history" class="px-3 py-2 rounded-xl bg-amber-950/85 hover:bg-amber-800/85 border border-amber-400/60 text-amber-300 font-cyber text-xs font-bold transition shadow-md flex items-center gap-1.5">
+          <span>🏆</span><span>HALL OF FAME & HISTORY</span>
+        </button>
+
+        <!-- Return to Hub Button (visible during gameplay) -->
+        <button id="btn-back-hub" class="hidden px-3 py-2 rounded-xl bg-rose-950/90 hover:bg-rose-800 border border-rose-500/60 text-rose-200 font-cyber text-xs font-bold transition shadow-md">
+          ✖ HUB MENU
+        </button>
+      </div>
+    </header>
+
+    <!-- CENTER STAGE: MAIN HUB MENU -->
+    <main id="screen-hub" class="my-auto mx-auto w-full max-w-5xl pointer-events-auto overflow-y-auto max-h-[82vh] p-2">
+      <div class="text-center mb-5 sm:mb-7 bg-black/70 backdrop-blur-md border border-rose-500/30 rounded-3xl p-4 sm:p-6 shadow-2xl">
+        <div class="inline-block px-3 py-1 rounded-full bg-rose-500/20 border border-rose-500/50 text-rose-300 font-cyber text-[11px] tracking-widest mb-2">
+          SEQUEL CURSE EDITION • 100 LEVELS OF PURGATORY
+        </div>
+        <h2 class="font-horror text-3xl sm:text-5xl md:text-6xl text-rose-500 drop-shadow-[0_0_15px_rgba(255,30,86,0.8)]">
+          CHOOSE YOUR CURSED FATE
+        </h2>
+        <p class="text-xs sm:text-sm text-slate-300 max-w-2xl mx-auto mt-2">
+          Survive all <span class="text-amber-400 font-bold">100 Levels</span> in either nightmare to etch your name permanently &amp; indeletably into the <span class="text-cyan-400 font-bold">Real-Time Level 100 Hall of Fame</span>.
+        </p>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+        <!-- GAME 1 CARD: GHOST TRAIN STATION DINER -->
+        <div class="group relative bg-gradient-to-b from-slate-900/90 to-rose-950/80 backdrop-blur-lg border-2 border-rose-500/50 hover:border-rose-400 rounded-3xl p-5 sm:p-6 shadow-2xl transition-all duration-300 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <span class="px-3 py-1 rounded-full bg-rose-600/30 border border-rose-400/50 text-rose-300 font-cyber text-xs font-bold">
+                GAME 1 • 5 SEC BLITZ
+              </span>
+              <span class="text-xs font-cyber text-amber-400">LVL 1–100</span>
+            </div>
+            <h3 class="font-cyber text-xl sm:text-2xl font-black text-white mb-2 group-hover:text-rose-300 transition">
+              🚂 GHOST TRAIN STATION DINER
+            </h3>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed mb-4">
+              The Grim Reaper demands you pay for the sins of robbers, bandits, and massacres! Serve color-coded ghostly passengers before the train departs in <strong class="text-rose-400">5 seconds</strong>.
+            </p>
+            <ul class="text-xs text-slate-300 space-y-1.5 bg-black/50 p-3.5 rounded-2xl border border-white/10 mb-5">
+              <li>🎨 <strong class="text-cyan-300">Color-Coded Orders:</strong> Match each customer's neon color badge to the exact colored menu dish!</li>
+              <li>⏱️ <strong class="text-emerald-400">Correct Order:</strong> <span class="text-emerald-400 font-bold">+1.0s</span> time &amp; <span class="text-amber-300 font-bold">+Coins</span> (upgraded menus every level).</li>
+              <li>💀 <strong class="text-rose-400">Wrong / Late Order:</strong> <span class="text-rose-400 font-bold">-1.0s</span> &amp; <span class="text-rose-400 font-bold">-Coins</span>. If anyone is left behind at 0s, the Reaper claims your soul!</li>
+            </ul>
+          </div>
+          <button id="btn-start-game1" class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-rose-600 to-red-700 hover:from-rose-500 hover:to-red-600 text-white font-cyber font-black text-sm sm:text-base tracking-wider shadow-[0_0_20px_rgba(225,29,72,0.6)] transition transform active:scale-95">
+            ▶ ENTER STATION DINER
+          </button>
+        </div>
+
+        <!-- GAME 2 CARD: VIRAL VLOGGER CURSE -->
+        <div class="group relative bg-gradient-to-b from-slate-900/90 to-cyan-950/80 backdrop-blur-lg border-2 border-cyan-500/50 hover:border-cyan-400 rounded-3xl p-5 sm:p-6 shadow-2xl transition-all duration-300 flex flex-col justify-between">
+          <div>
+            <div class="flex items-center justify-between gap-2 mb-3">
+              <span class="px-3 py-1 rounded-full bg-cyan-600/30 border border-cyan-400/50 text-cyan-300 font-cyber text-xs font-bold">
+                GAME 2 • 3 SEC PRECISION
+              </span>
+              <span class="text-xs font-cyber text-amber-400">LVL 1–100</span>
+            </div>
+            <h3 class="font-cyber text-xl sm:text-2xl font-black text-white mb-2 group-hover:text-cyan-300 transition">
+              📱 VIRAL VLOGGER CURSE (TRAIN)
+            </h3>
+            <p class="text-xs sm:text-sm text-slate-300 leading-relaxed mb-4">
+              You're accidentally livestreaming inside the haunted Ghost Train! Fame is fatal—if you hit <strong class="text-rose-400">1,000,000</strong> Views, Likes, Shares, Comments, or Subs, the Ghost drags you to Hell!
+            </p>
+            <ul class="text-xs text-slate-300 space-y-1.5 bg-black/50 p-3.5 rounded-2xl border border-white/10 mb-5">
+              <li>🖱️ <strong class="text-cyan-300">Direct Mouse Plot Control:</strong> Move &amp; hover your cursor directly onto the exact <span class="text-emerald-400 font-bold">Safe Target Plot</span> on the ruler!</li>
+              <li>⏱️ <strong class="text-amber-300">3.0 Seconds Survival:</strong> Hold your cursor steady inside the target ruler zone until 0.0s to level up.</li>
+              <li>👻 <strong class="text-rose-400">No Escape:</strong> Drift into the <span class="text-rose-400 font-bold">1,000,000 Viral Greed Zone</span> or miss the plot at 0s = Instant Death!</li>
+            </ul>
+          </div>
+          <button id="btn-start-game2" class="w-full py-3.5 px-5 rounded-2xl bg-gradient-to-r from-cyan-600 to-blue-700 hover:from-cyan-500 hover:to-blue-600 text-white font-cyber font-black text-sm sm:text-base tracking-wider shadow-[0_0_20px_rgba(6,182,212,0.6)] transition transform active:scale-95">
+            ▶ START CURSED LIVESTREAM
+          </button>
+        </div>
+      </div>
+    </main>
+
+    <!-- GAME 1 HUD: GHOST TRAIN STATION DINER -->
+    <section id="screen-game1" class="hidden flex-1 flex flex-col justify-between pointer-events-none my-2">
+      <!-- Top Stats & Timer Bar -->
+      <div class="mx-auto w-full max-w-4xl bg-black/80 backdrop-blur-md border border-rose-500/40 rounded-3xl p-3 sm:p-4 pointer-events-auto shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-3">
+            <div class="bg-rose-950/90 border border-rose-500/50 px-3 py-1.5 rounded-2xl">
+              <div class="text-[10px] font-cyber text-rose-300">LEVEL</div>
+              <div class="font-cyber text-lg sm:text-xl font-black text-white"><span id="g1-level">1</span><span class="text-xs text-slate-400">/100</span></div>
+            </div>
+            <div class="bg-amber-950/90 border border-amber-500/50 px-3 py-1.5 rounded-2xl">
+              <div class="text-[10px] font-cyber text-amber-300">SOUL COINS</div>
+              <div class="font-cyber text-lg sm:text-xl font-black text-amber-400">₱<span id="g1-coins">0</span></div>
+            </div>
+            <div class="bg-cyan-950/90 border border-cyan-500/50 px-3 py-1.5 rounded-2xl">
+              <div class="text-[10px] font-cyber text-cyan-300">PASSENGERS LEFT</div>
+              <div class="font-cyber text-lg sm:text-xl font-black text-cyan-300"><span id="g1-remaining">0</span>/<span id="g1-total">0</span></div>
+            </div>
+          </div>
+
+          <!-- 5-Second Countdown Display -->
+          <div id="g1-timer-box" class="bg-slate-900 border-2 border-rose-500 px-4 py-1.5 rounded-2xl text-center min-w-[130px]">
+            <div class="text-[10px] font-cyber text-rose-300 tracking-wider">TRAIN DEPARTS IN</div>
+            <div id="g1-timer" class="font-cyber text-2xl sm:text-3xl font-black text-rose-400">5.00s</div>
+          </div>
+        </div>
+
+        <!-- Color-Coded Customer Queue Bar -->
+        <div class="mt-3 pt-2.5 border-t border-white/10">
+          <div class="flex items-center justify-between text-[11px] font-cyber text-slate-300 mb-2">
+            <span>👻 WAITING PASSENGERS (MATCH COLOR ORDER TO BOARD TRAIN):</span>
+            <span id="g1-feedback" class="font-bold text-amber-300">SERVE NEXT PASSENGER!</span>
+          </div>
+          <div id="g1-customer-queue" class="flex flex-wrap items-center gap-2 min-h-[54px]">
+            <!-- Dynamically populated color-coded passenger badges -->
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Color-Coded Menu Buttons -->
+      <div class="mx-auto w-full max-w-4xl bg-black/85 backdrop-blur-md border border-white/15 rounded-3xl p-3 sm:p-4 pointer-events-auto shadow-2xl">
+        <div class="flex items-center justify-between mb-2">
+          <span class="font-cyber text-xs text-slate-300">🍽️ CURSED DINER MENU (TAP MATCHING COLOR • +1s &amp; +₱ / WRONG: -1s &amp; -₱)</span>
+          <span id="g1-menu-tier" class="text-[11px] font-cyber px-2.5 py-0.5 rounded-full bg-purple-900/80 text-purple-200 border border-purple-400/40">TIER 1 MENU</span>
+        </div>
+        <div id="g1-menu-grid" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-2 sm:gap-2.5">
+          <!-- Dynamically populated color-coded menu buttons with prices -->
+        </div>
+      </div>
+    </section>
+
+    <!-- GAME 2 HUD: VIRAL VLOGGER CURSE (MOUSE PLOT RULER) -->
+    <section id="screen-game2" class="hidden flex-1 flex flex-col justify-between pointer-events-none my-2">
+      <!-- Top Livestream Stats & 3.0s Countdown -->
+      <div class="mx-auto w-full max-w-4xl bg-black/80 backdrop-blur-md border border-cyan-500/40 rounded-3xl p-3 sm:p-4 pointer-events-auto shadow-xl">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div class="flex items-center gap-3">
+            <div class="bg-cyan-950/90 border border-cyan-500/50 px-3 py-1.5 rounded-2xl">
+              <div class="text-[10px] font-cyber text-cyan-300">SURVIVAL LEVEL</div>
+              <div class="font-cyber text-lg sm:text-xl font-black text-white"><span id="g2-level">1</span><span class="text-xs text-slate-400">/100</span></div>
+            </div>
+            <div class="bg-rose-950/90 border border-rose-500/50 px-3 py-1.5 rounded-2xl">
+              <div class="text-[10px] font-cyber text-rose-300">LIVE METRIC</div>
+              <div id="g2-metric-type" class="font-cyber text-sm sm:text-base font-black text-rose-300">VIEWS &amp; SUBS</div>
+            </div>
+            <div class="bg-slate-900/90 border border-white/15 px-3 py-1.5 rounded-2xl hidden sm:block">
+              <div class="text-[10px] font-cyber text-slate-400">SAFE TARGET PLOT</div>
+              <div id="g2-target-text" class="font-cyber text-xs sm:text-sm font-bold text-emerald-400">240,000 – 360,000</div>
+            </div>
+          </div>
+
+          <!-- 3-Second Countdown -->
+          <div id="g2-timer-box" class="bg-slate-900 border-2 border-cyan-400 px-4 py-1.5 rounded-2xl text-center min-w-[135px]">
+            <div class="text-[10px] font-cyber text-cyan-300 tracking-wider">HOLD PLOT FOR</div>
+            <div id="g2-timer" class="font-cyber text-2xl sm:text-3xl font-black text-cyan-300">3.00s</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Interactive Mouse Hover Engagement Ruler / Plot -->
+      <div class="mx-auto w-full max-w-4xl bg-black/90 backdrop-blur-xl border-2 border-cyan-500/50 rounded-3xl p-4 sm:p-6 pointer-events-auto shadow-2xl">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+          <div>
+            <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-rose-600 text-white font-cyber text-[10px] font-bold animate-pulse">
+              ● LIVE ON GHOST TRAIN
+            </span>
+            <span class="ml-2 font-cyber text-xs sm:text-sm font-bold text-slate-200">
+              MOVE MOUSE CURSOR ONTO THE GREEN TARGET PLOT &amp; HOLD!
+            </span>
+          </div>
+          <div id="g2-status-pill" class="px-3 py-1 rounded-full font-cyber text-xs font-black bg-rose-950 text-rose-300 border border-rose-500">
+            ⚠️ OFF TARGET — GHOST SENSING YOU!
+          </div>
+        </div>
+
+        <!-- Current Live Engagement Counter -->
+        <div class="flex items-baseline justify-between mb-2">
+          <div class="text-xs font-cyber text-slate-400">YOUR CURRENT ENGAGEMENT PLOT:</div>
+          <div class="font-cyber text-xl sm:text-3xl font-black">
+            <span id="g2-current-val" class="text-white">0</span>
+            <span class="text-xs sm:text-sm text-rose-500 font-bold"> / 1,000,000 (FATAL)</span>
+          </div>
+        </div>
+
+        <!-- Interactive Ruler / Plot Track (Mouse/Touch Controlled) -->
+        <div id="g2-ruler-track" class="relative w-full h-16 sm:h-20 bg-slate-950 rounded-2xl border-2 border-slate-700 overflow-hidden cursor-crosshair touch-none shadow-inner">
+          <!-- Ruler Tick Marks -->
+          <div class="absolute inset-0 opacity-30 pointer-events-none" style="background-image: repeating-linear-gradient(90deg, #94a3b8 0px, #94a3b8 1px, transparent 1px, transparent 5%);"></div>
+
+          <!-- Safe Target Zone (Green Highlight) -->
+          <div id="g2-safe-zone" class="absolute top-0 bottom-0 bg-emerald-500/35 border-x-4 border-emerald-400 flex items-center justify-center pointer-events-none transition-all duration-150" style="left: 25%; width: 15%;">
+            <span class="font-cyber text-[10px] sm:text-xs font-black text-emerald-200 bg-black/70 px-2 py-0.5 rounded-md whitespace-nowrap">
+              SAFE PLOT
+            </span>
+          </div>
+
+          <!-- 1,000,000 Viral Greed Fatal Zone (Right Edge Red) -->
+          <div class="absolute top-0 bottom-0 right-0 w-[12%] bg-gradient-to-l from-rose-600/80 to-rose-600/20 border-l-2 border-rose-500 flex items-center justify-center pointer-events-none">
+            <span class="font-cyber text-[9px] sm:text-[11px] font-black text-white text-center leading-tight px-1">
+              1M<br/>DEATH
+            </span>
+          </div>
+
+          <!-- Player's Direct Mouse Plot Needle -->
+          <div id="g2-mouse-needle" class="absolute top-0 bottom-0 w-1.5 bg-cyan-300 shadow-[0_0_15px_#00f5d4] pointer-events-none" style="left: 5%;">
+            <div class="absolute -top-1 -left-3 w-7 h-4 bg-cyan-400 text-black font-cyber text-[9px] font-black rounded flex items-center justify-center">
+              YOU
+            </div>
+          </div>
+        </div>
+
+        <!-- Ruler Scale Numbers -->
+        <div class="flex justify-between text-[10px] sm:text-xs font-cyber text-slate-400 mt-1.5 px-1">
+          <span>0 (INVISIBLE)</span>
+          <span>250K</span>
+          <span>500K</span>
+          <span>750K</span>
+          <span class="text-rose-500 font-bold">1,000,000 (CURSED VIRAL DEATH)</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODAL: LEVEL CLEAR / DEATH / LEVEL 100 PERMANENT HALL OF FAME -->
+    <div id="modal-overlay" class="hidden fixed inset-0 z-40 bg-black/85 backdrop-blur-md flex items-center justify-center p-4 pointer-events-auto">
+      <div id="modal-card" class="w-full max-w-lg bg-slate-950 border-2 border-rose-500 rounded-3xl p-6 sm:p-7 text-center shadow-[0_0_50px_rgba(255,30,86,0.5)]">
+        <div id="modal-badge" class="inline-block px-3 py-1 rounded-full bg-rose-500/20 border border-rose-500 text-rose-300 font-cyber text-xs font-bold mb-2">
+          SOUL CLAIMED
+        </div>
+        <h2 id="modal-title" class="font-horror text-4xl sm:text-5xl text-rose-500 mb-2">
+          THE REAPER COLLECTS
+        </h2>
+        <p id="modal-desc" class="text-xs sm:text-sm text-slate-300 mb-4 leading-relaxed">
+          The Ghost Train departed without all passengers. Your soul has been dragged into Purgatory &amp; Inferno!
+        </p>
+
+        <!-- Stats Summary Box -->
+        <div id="modal-stats" class="bg-black/60 border border-white/10 rounded-2xl p-3.5 mb-5 grid grid-cols-2 gap-2 text-xs font-cyber">
+          <div>
+            <span class="text-slate-400 block">REACHED LEVEL</span>
+            <span id="modal-stat-level" class="text-lg font-black text-white">1</span>
+          </div>
+          <div>
+            <span class="text-slate-400 block">SCORE / COINS</span>
+            <span id="modal-stat-score" class="text-lg font-black text-amber-400">₱0</span>
+          </div>
+        </div>
+
+        <!-- Level 100 Permanent Name Entry (Shown ONLY on Level 100 Victory) -->
+        <div id="modal-lvl100-form" class="hidden mb-5 bg-amber-950/40 border border-amber-400/60 rounded-2xl p-4 text-left">
+          <label class="block font-cyber text-xs font-bold text-amber-300 mb-1.5">
+            🏆 LEVEL 100 IMMORTAL SURVIVOR — ENTER YOUR NAME (PERMANENTLY SAVED FOREVER):
+          </label>
+          <div class="flex gap-2">
+            <input id="input-winner-name" type="text" maxlength="24" placeholder="Enter your survivor name..." class="flex-1 px-3 py-2.5 rounded-xl bg-black/80 border border-amber-400/50 text-white font-cyber text-xs focus:outline-none focus:border-amber-300" />
+            <button id="btn-save-immortal" class="px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-cyber font-black text-xs transition">
+              LOCK FOREVER
+            </button>
+          </div>
+          <p id="immortal-saved-msg" class="hidden text-xs text-emerald-400 font-bold mt-2">
+            ✅ PERMANENTLY SEALED IN REAL-TIME HALL OF FAME! CANNOT BE DELETED.
+          </p>
+        </div>
+
+        <!-- Action Buttons -->
+        <div class="flex flex-col sm:flex-row gap-2.5 justify-center">
+          <button id="btn-modal-primary" class="flex-1 py-3 px-5 rounded-2xl bg-gradient-to-r from-rose-600 to-red-700 hover:from-rose-500 hover:to-red-600 text-white font-cyber font-black text-xs sm:text-sm tracking-wider transition">
+            ↻ TRY AGAIN (LEVEL 1)
+          </button>
+          <button id="btn-modal-hub" class="py-3 px-5 rounded-2xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-cyber font-bold text-xs sm:text-sm transition">
+            HUB MENU
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL: PERMANENT LEVEL 100 HALL OF FAME & RUN HISTORY -->
+    <div id="history-overlay" class="hidden fixed inset-0 z-50 bg-black/90 backdrop-blur-lg flex items-center justify-center p-3 sm:p-5 pointer-events-auto">
+      <div class="w-full max-w-3xl bg-slate-950 border-2 border-amber-400/60 rounded-3xl p-5 sm:p-6 shadow-2xl flex flex-col max-h-[88vh]">
+        <div class="flex items-center justify-between border-b border-white/10 pb-3 mb-4">
+          <div>
+            <h2 class="font-cyber text-lg sm:text-2xl font-black text-amber-400">🏆 PERMANENT HALL OF FAME &amp; HISTORY</h2>
+            <p class="text-[11px] sm:text-xs text-slate-400">Level 100 Champions are locked permanently with real-time timestamps &amp; cannot be deleted.</p>
+          </div>
+          <button id="btn-close-history" class="px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-rose-600 text-white font-cyber text-xs font-bold transition">
+            ✖ CLOSE
+          </button>
+        </div>
+
+        <!-- Permanent Level 100 Champions Section -->
+        <div class="mb-4">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="font-cyber text-xs sm:text-sm font-black text-amber-300 flex items-center gap-1.5">
+              <span>🔒 IMMORTAL LEVEL 100 SURVIVORS (PERMANENT &amp; UNDELETABLE)</span>
+            </h3>
+            <span id="immortal-count" class="text-xs font-cyber text-amber-400">0 RECORDS</span>
+          </div>
+          <div id="immortal-list" class="space-y-2 max-h-40 overflow-y-auto pr-1">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+
+        <!-- Recent Run History Section -->
+        <div class="flex-1 flex flex-col min-h-0">
+          <div class="flex items-center justify-between mb-2">
+            <h3 class="font-cyber text-xs sm:text-sm font-bold text-cyan-300">📜 RECENT PURGATORY RUN LOGS</h3>
+            <button id="btn-clear-runs" class="text-[11px] font-cyber px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-rose-900 text-slate-300 hover:text-rose-200 transition">
+              CLEAR NON-100 LOGS
+            </button>
+          </div>
+          <div id="run-history-list" class="space-y-2 overflow-y-auto flex-1 pr-1">
+            <!-- Populated via JS -->
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- FOOTER BAR -->
+    <footer class="text-center text-[10px] sm:text-xs text-slate-500 font-cyber pointer-events-none">
+      VR 3D WEBGL ENGINE • PROCEDURAL HORROR SYNTH &amp; AI VOICE • REAL-TIME LOCALSTORAGE PERSISTENCE
+    </footer>
+  </div>
+
+  <script>
+    /**
+     * ============================================================================
+     * 1. PERMANENT STORAGE & REAL-TIME TIMESTAMP ENGINE
+     * ============================================================================
+     * Stores Level 100 Immortal Victories permanently (undeletable) and standard run logs.
+     */
+    const STORAGE_IMMORTAL_KEY = 'ghost_train_lvl100_immortal_v1';
+    const STORAGE_RUNS_KEY = 'ghost_train_run_history_v1';
+
+    function getRealtimeTimestamp() {
+      const now = new Date();
+      return now.toLocaleString('en-PH', {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true
+      });
+    }
+
+    function loadImmortalWinners() {
+      try {
+        const raw = localStorage.getItem(STORAGE_IMMORTAL_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function saveImmortalWinner(name, gameMode, statsText) {
+      const list = loadImmortalWinners();
+      const entry = {
+        id: 'IMMORTAL-' + Date.now(),
+        name: (name || 'ANONYMOUS SOUL').trim().toUpperCase(),
+        game: gameMode,
+        stats: statsText,
+        timestamp: getRealtimeTimestamp(),
+        lockedForever: true
+      };
+      list.unshift(entry);
+      // Permanently write back without any deletion API
+      localStorage.setItem(STORAGE_IMMORTAL_KEY, JSON.stringify(list));
+      renderHistoryModal();
+    }
+
+    function loadRunHistory() {
+      try {
+        const raw = localStorage.getItem(STORAGE_RUNS_KEY);
+        return raw ? JSON.parse(raw) : [];
+      } catch (e) {
+        return [];
+      }
+    }
+
+    function logGameRun(gameMode, levelReached, status, detailText) {
+      try {
+        const runs = loadRunHistory();
+        runs.unshift({
+          game: gameMode,
+          level: levelReached,
+          status: status,
+          detail: detailText,
+          timestamp: getRealtimeTimestamp()
+        });
+        if (runs.length > 50) runs.length = 50;
+        localStorage.setItem(STORAGE_RUNS_KEY, JSON.stringify(runs));
+      } catch (e) {
+        console.warn('Storage error:', e);
+      }
+    }
+
+    function renderHistoryModal() {
+      const immortals = loadImmortalWinners();
+      const runs = loadRunHistory();
+      document.getElementById('immortal-count').textContent = `${immortals.length} PERMANENT`;
+
+      const immortalListEl = document.getElementById('immortal-list');
+      if (immortals.length === 0) {
+        immortalListEl.innerHTML = `<div class="text-xs text-slate-400 bg-black/50 border border-white/10 rounded-xl p-3 text-center">No soul has conquered Level 100 yet. Be the first to etch your name forever!</div>`;
+      } else {
+        immortalListEl.innerHTML = immortals.map(item => `
+          <div class="flex flex-wrap items-center justify-between gap-2 bg-gradient-to-r from-amber-950/70 to-slate-900/90 border border-amber-400/50 rounded-xl p-3">
+            <div>
+              <div class="flex items-center gap-2">
+                <span class="text-amber-400 font-cyber font-black text-xs sm:text-sm">👑 ${escapeHTML(item.name)}</span>
+                <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-cyber text-[10px]">LVL 100 PERMANENT</span>
+              </div>
+              <div class="text-[11px] text-slate-300 mt-0.5">${escapeHTML(item.game)} • ${escapeHTML(item.stats)}</div>
+            </div>
+            <div class="text-right">
+              <div class="text-[10px] font-cyber text-emerald-400">🔒 LOCKED FOREVER</div>
+              <div class="text-[10px] text-slate-400">${escapeHTML(item.timestamp)}</div>
+            </div>
+          </div>
+        `).join('');
+      }
+
+      const runListEl = document.getElementById('run-history-list');
+      if (runs.length === 0) {
+        runListEl.innerHTML = `<div class="text-xs text-slate-500 bg-black/40 border border-white/5 rounded-xl p-3 text-center">No runs recorded yet.</div>`;
+      } else {
+        runListEl.innerHTML = runs.map(r => `
+          <div class="flex items-center justify-between gap-2 bg-black/60 border border-white/10 rounded-xl px-3 py-2 text-xs">
+            <div>
+              <span class="font-cyber font-bold ${r.status === 'VICTORY' ? 'text-emerald-400' : 'text-rose-400'}">[${escapeHTML(r.status)}]</span>
+              <span class="font-bold text-slate-200 ml-1">${escapeHTML(r.game)}</span>
+              <span class="text-slate-400 ml-1">• Lvl ${r.level} (${escapeHTML(r.detail)})</span>
+            </div>
+            <div class="text-[10px] text-slate-500 whitespace-nowrap">${escapeHTML(r.timestamp)}</div>
+          </div>
+        `).join('');
+      }
+    }
+
+    function escapeHTML(str) {
+      return String(str).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+    }
+
+    /**
+     * ============================================================================
+     * 2. WEB AUDIO PROCEDURAL HORROR SYNTH & AI VOICE NARRATION
+     * ============================================================================
+     */
+    const AudioEngine = {
+      ctx: null,
+      enabled: true,
+      droneOsc: null,
+      droneGain: null,
+
+      init() {
+        if (!this.ctx) {
+          const AudioCtx = window.AudioContext || window.webkitAudioContext;
+          this.ctx = new AudioCtx();
+          this.startDarkDrone();
+        }
+        if (this.ctx.state === 'suspended') {
+          this.ctx.resume();
+        }
+      },
+
+      startDarkDrone() {
+        if (!this.ctx || this.droneOsc) return;
+        const osc1 = this.ctx.createOscillator();
+        const osc2 = this.ctx.createOscillator();
+        const filter = this.ctx.createBiquadFilter();
+        const gain = this.ctx.createGain();
+
+        osc1.type = 'sawtooth';
+        osc1.frequency.value = 42; // Deep ominous sub-bass drone
+        osc2.type = 'triangle';
+        osc2.frequency.value = 44.5; // Binaural eerie beating
+
+        filter.type = 'lowpass';
+        filter.frequency.value = 140;
+
+        gain.gain.value = this.enabled ? 0.08 : 0;
+
+        osc1.connect(filter);
+        osc2.connect(filter);
+        filter.connect(gain);
+        gain.connect(this.ctx.destination);
+
+        osc1.start();
+        osc2.start();
+        this.droneOsc = osc1;
+        this.droneGain = gain;
+      },
+
+      toggle() {
+        this.init();
+        this.enabled = !this.enabled;
+        if (this.droneGain) {
+          this.droneGain.gain.setTargetAtTime(this.enabled ? 0.08 : 0, this.ctx.currentTime, 0.1);
+        }
+        document.getElementById('audio-icon').textContent = this.enabled ? '🔊' : '🔇';
+        if (!this.enabled && 'speechSynthesis' in window) {
+          window.speechSynthesis.cancel();
+        }
+      },
+
+      playServeChime() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, now); // D5
+        osc.frequency.exponentialRampToValueAtTime(1174.66, now + 0.14); // D6
+        gain.gain.setValueAtTime(0.18, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.23);
+      },
+
+      playWrongBuzz() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = 'sawtooth';
+        osc.frequency.setValueAtTime(130, now);
+        osc.frequency.linearRampToValueAtTime(65, now + 0.28);
+        gain.gain.setValueAtTime(0.24, now);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now);
+        osc.stop(now + 0.31);
+      },
+
+      playTrainHorn() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        [146.83, 185.00, 220.00].forEach(freq => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.linearRampToValueAtTime(freq * 0.94, now + 0.9);
+          gain.gain.setValueAtTime(0.06, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.95);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.96);
+        });
+      },
+
+      playJumpscare() {
+        if (!this.enabled) return;
+        this.init();
+        const now = this.ctx.currentTime;
+        // Piercing dissonant horror shriek
+        [210, 223, 666, 980].forEach(freq => {
+          const osc = this.ctx.createOscillator();
+          const gain = this.ctx.createGain();
+          osc.type = 'sawtooth';
+          osc.frequency.setValueAtTime(freq, now);
+          osc.frequency.exponentialRampToValueAtTime(freq * 0.45, now + 0.85);
+          gain.gain.setValueAtTime(0.16, now);
+          gain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+          osc.connect(gain);
+          gain.connect(this.ctx.destination);
+          osc.start(now);
+          osc.stop(now + 0.92);
+        });
+      },
+
+      speak(text, pitch = 0.75, rate = 1.08) {
+        if (!this.enabled || !('speechSynthesis' in window)) return;
+        try {
+          window.speechSynthesis.cancel();
+          const utter = new SpeechSynthesisUtterance(text);
+          utter.pitch = pitch;
+          utter.rate = rate;
+          utter.volume = 0.95;
+          window.speechSynthesis.speak(utter);
+        } catch (e) {
+          // Ignore speech synthesis errors on restricted browsers
+        }
+      }
+    };
+
+    /**
+     * ============================================================================
+     * 3. THREE.JS 3D VR ENVIRONMENT (GHOST TRAIN, STATION DINER, GRIM REAPER, CABIN)
+     * ============================================================================
+     */
+    let scene, camera, renderer;
+    let stationGroup, trainGroup, reaperMesh, cabinGroup, ghostVloggerMesh;
+    let customer3DMeshes = [];
+    let cameraYaw = 0, cameraPitch = 0;
+    let isDraggingCamera = false, prevPointer = { x: 0, y: 0 };
+    let trainZ = 0, trainSpeed = 0;
+
+    function init3DScene() {
+      const container = document.getElementById('canvas-container');
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x090412, 0.045);
+
+      camera = new THREE.PerspectiveCamera(72, window.innerWidth / window.innerHeight, 0.1, 120);
+      camera.position.set(0, 2.2, 6.5);
+
+      renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+      container.appendChild(renderer.domElement);
+
+      // Lighting
+      const ambient = new THREE.AmbientLight(0x3b1d5e, 1.3);
+      scene.add(ambient);
+
+      const redNeonLight = new THREE.PointLight(0xff1e56, 2.6, 22);
+      redNeonLight.position.set(-3, 4.5, 2);
+      scene.add(redNeonLight);
+
+      const cyanNeonLight = new THREE.PointLight(0x00f5d4, 2.2, 22);
+      cyanNeonLight.position.set(3.5, 4, -2);
+      scene.add(cyanNeonLight);
+
+      // Build Station Diner World
+      stationGroup = new THREE.Group();
+      scene.add(stationGroup);
+
+      // Platform Floor
+      const floorGeo = new THREE.PlaneGeometry(36, 40);
+      const floorMat = new THREE.MeshStandardMaterial({ color: 0x11111a, roughness: 0.7, metalness: 0.3 });
+      const floor = new THREE.Mesh(floorGeo, floorMat);
+      floor.rotation.x = -Math.PI / 2;
+      stationGroup.add(floor);
+
+      // Diner Counter
+      const counterGeo = new THREE.BoxGeometry(7.5, 1.1, 1.2);
+      const counterMat = new THREE.MeshStandardMaterial({ color: 0x1e1b2e, emissive: 0x2a0818, roughness: 0.4 });
+      const counter = new THREE.Mesh(counterGeo, counterMat);
+      counter.position.set(0, 0.55, 2.4);
+      stationGroup.add(counter);
+
+      // Neon Counter Trim
+      const trimGeo = new THREE.BoxGeometry(7.6, 0.08, 1.25);
+      const trimMat = new THREE.MeshBasicMaterial({ color: 0xff1e56 });
+      const trim = new THREE.Mesh(trimGeo, trimMat);
+      trim.position.set(0, 1.12, 2.4);
+      stationGroup.add(trim);
+
+      // Railway Tracks
+      for (let x of [-3.6, -2.4]) {
+        const rail = new THREE.Mesh(
+          new THREE.BoxGeometry(0.12, 0.15, 60),
+          new THREE.MeshStandardMaterial({ color: 0x64748b, metalness: 0.8 })
+        );
+        rail.position.set(x, 0.08, -10);
+        stationGroup.add(rail);
+      }
+
+      // 3D Ghost Train
+      trainGroup = new THREE.Group();
+      trainGroup.position.set(-3.0, 0, -4);
+      stationGroup.add(trainGroup);
+
+      const trainBody = new THREE.Mesh(
+        new THREE.BoxGeometry(2.4, 2.8, 16),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a, emissive: 0x091e2c, roughness: 0.3 })
+      );
+      trainBody.position.y = 1.6;
+      trainGroup.add(trainBody);
+
+      // Glowing Ghost Train Headlight & Windows
+      const headlight = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0x00f5d4 })
+      );
+      headlight.position.set(0, 2.2, 8.05);
+      trainGroup.add(headlight);
+
+      for (let z = -6; z <= 6; z += 2.4) {
+        const win = new THREE.Mesh(
+          new THREE.BoxGeometry(2.46, 0.75, 1.2),
+          new THREE.MeshBasicMaterial({ color: 0x00f5d4 })
+        );
+        win.position.set(0, 2.0, z);
+        trainGroup.add(win);
+      }
+
+      // 3D Grim Reaper Figure (Looming in background, rushes forward on failure)
+      reaperMesh = new THREE.Group();
+      const cloak = new THREE.Mesh(
+        new THREE.ConeGeometry(0.95, 3.1, 16),
+        new THREE.MeshStandardMaterial({ color: 0x050505, roughness: 0.9 })
+      );
+      cloak.position.y = 1.55;
+      reaperMesh.add(cloak);
+
+      const skull = new THREE.Mesh(
+        new THREE.SphereGeometry(0.36, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0xff1e56 })
+      );
+      skull.position.set(0, 2.95, 0.15);
+      reaperMesh.add(skull);
+
+      // Reaper Scythe
+      const staff = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.04, 0.04, 3.6, 8),
+        new THREE.MeshBasicMaterial({ color: 0x94a3b8 })
+      );
+      staff.position.set(0.85, 1.8, 0.2);
+      reaperMesh.add(staff);
+
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(1.3, 0.18, 0.05),
+        new THREE.MeshBasicMaterial({ color: 0xff1e56 })
+      );
+      blade.position.set(0.35, 3.45, 0.2);
+      reaperMesh.add(blade);
+
+      reaperMesh.position.set(3.2, 0, -3.5);
+      stationGroup.add(reaperMesh);
+
+      // Build Game 2: Ghost Train Interior Cabin Group
+      cabinGroup = new THREE.Group();
+      cabinGroup.visible = false;
+      scene.add(cabinGroup);
+
+      const cabinFloor = new THREE.Mesh(
+        new THREE.BoxGeometry(4.2, 0.2, 16),
+        new THREE.MeshStandardMaterial({ color: 0x0f172a })
+      );
+      cabinGroup.add(cabinFloor);
+
+      // Cabin Walls with Neon Strips
+      [-2.1, 2.1].forEach(xPos => {
+        const wall = new THREE.Mesh(
+          new THREE.BoxGeometry(0.15, 3.2, 16),
+          new THREE.MeshStandardMaterial({ color: 0x111827, transparent: true, opacity: 0.85 })
+        );
+        wall.position.set(xPos, 1.6, 0);
+        cabinGroup.add(wall);
+
+        const strip = new THREE.Mesh(
+          new THREE.BoxGeometry(0.2, 0.08, 16),
+          new THREE.MeshBasicMaterial({ color: 0x00f5d4 })
+        );
+        strip.position.set(xPos, 2.6, 0);
+        cabinGroup.add(strip);
+      });
+
+      // Vlogger Ghost Stalker in Cabin
+      ghostVloggerMesh = new THREE.Group();
+      const gBody = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.35, 0.65, 2.3, 16),
+        new THREE.MeshBasicMaterial({ color: 0xff1e56, wireframe: true })
+      );
+      gBody.position.y = 1.2;
+      ghostVloggerMesh.add(gBody);
+
+      const gHead = new THREE.Mesh(
+        new THREE.SphereGeometry(0.32, 16, 16),
+        new THREE.MeshBasicMaterial({ color: 0xffffff })
+      );
+      gHead.position.y = 2.55;
+      ghostVloggerMesh.add(gHead);
+
+      ghostVloggerMesh.position.set(0, 0, -6.5);
+      cabinGroup.add(ghostVloggerMesh);
+
+      // VR Mouse/Touch Camera Look Listeners
+      window.addEventListener('pointerdown', e => {
+        if (e.target.tagName === 'BUTTON' || e.target.tagName === 'INPUT') return;
+        isDraggingCamera = true;
+        prevPointer = { x: e.clientX, y: e.clientY };
+      });
+      window.addEventListener('pointermove', e => {
+        if (!isDraggingCamera) return;
+        const dx = e.clientX - prevPointer.x;
+        const dy = e.clientY - prevPointer.y;
+        prevPointer = { x: e.clientX, y: e.clientY };
+        cameraYaw = Math.max(-0.85, Math.min(0.85, cameraYaw - dx * 0.0035));
+        cameraPitch = Math.max(-0.45, Math.min(0.45, cameraPitch - dy * 0.0035));
+      });
+      window.addEventListener('pointerup', () => { isDraggingCamera = false; });
+
+      window.addEventListener('resize', () => {
+        camera.aspect = window.innerWidth / window.innerHeight;
+        camera.updateProjectionMatrix();
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      });
+    }
+
+    function update3DCustomers(queue) {
+      // Clear previous customer avatars
+      customer3DMeshes.forEach(m => stationGroup.remove(m));
+      customer3DMeshes = [];
+
+      queue.slice(0, 6).forEach((cust, idx) => {
+        const group = new THREE.Group();
+        const body = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.28, 0.35, 1.35, 14),
+          new THREE.MeshStandardMaterial({ color: cust.hex, emissive: cust.hex, emissiveIntensity: 0.45 })
+        );
+        body.position.y = 1.25;
+        group.add(body);
+
+        const head = new THREE.Mesh(
+          new THREE.SphereGeometry(0.26, 14, 14),
+          new THREE.MeshBasicMaterial({ color: cust.hex })
+        );
+        head.position.y = 2.15;
+        group.add(head);
+
+        // Position in front of counter
+        const xOffset = (idx - Math.min(queue.length, 6) / 2 + 0.5) * 1.15;
+        group.position.set(xOffset, 0, 1.25 - idx * 0.15);
+        stationGroup.add(group);
+        customer3DMeshes.push(group);
+      });
+    }
+
+    /**
+     * ============================================================================
+     * 4. GAME 1: GHOST TRAIN STATION DINER (COLOR-CODED + COINS + 5s BLITZ)
+     * ============================================================================
+     */
+    const COLOR_PALETTE = [
+      { id: 'red',    name: 'CRIMSON',  hex: '#ff1e56', bg: 'bg-rose-600',    border: 'border-rose-300',    text: 'text-rose-100' },
+      { id: 'blue',   name: 'COBALT',   hex: '#00bbf9', bg: 'bg-sky-600',     border: 'border-sky-300',     text: 'text-sky-100' },
+      { id: 'green',  name: 'VENOM',    hex: '#00f5d4', bg: 'bg-emerald-600', border: 'border-emerald-300', text: 'text-emerald-100' },
+      { id: 'yellow', name: 'SULFUR',   hex: '#fee440', bg: 'bg-amber-500',   border: 'border-amber-200',   text: 'text-slate-950' },
+      { id: 'purple', name: 'PHANTOM',  hex: '#9b5de5', bg: 'bg-purple-600',  border: 'border-purple-300',  text: 'text-purple-100' },
+      { id: 'orange', name: 'INFERNO',  hex: '#f15bb5', bg: 'bg-pink-600',    border: 'border-pink-300',    text: 'text-pink-100' }
+    ];
+
+    const MENU_TIERS = [
+      // Tier 1 (Levels 1-15)
+      [
+        { colorId: 'red',    dish: 'Blood Espresso',    price: 50,  icon: '☕' },
+        { colorId: 'blue',   dish: 'Ectoplasm Tea',     price: 80,  icon: '🧪' },
+        { colorId: 'green',  dish: 'Graveyard Salad',   price: 110, icon: '🥗' },
+        { colorId: 'yellow', dish: 'Brimstone Fries',   price: 140, icon: '🍟' }
+      ],
+      // Tier 2 (Levels 16-45)
+      [
+        { colorId: 'red',    dish: 'Reaper Ramen',      price: 180, icon: '🍜' },
+        { colorId: 'blue',   dish: 'Phantom Sushi',     price: 220, icon: '🍣' },
+        { colorId: 'green',  dish: 'Toxic Bento',       price: 260, icon: '🍱' },
+        { colorId: 'yellow', dish: 'Cursed Burger',     price: 300, icon: '🍔' },
+        { colorId: 'purple', dish: 'Void Dumplings',    price: 350, icon: '🥟' }
+      ],
+      // Tier 3 (Levels 46-100)
+      [
+        { colorId: 'red',    dish: 'Inferno Wagyu',     price: 500, icon: '🥩' },
+        { colorId: 'blue',   dish: 'Abyssal Lobster',   price: 620, icon: '🦞' },
+        { colorId: 'green',  dish: 'Soul Elixir Stew',  price: 750, icon: '🍲' },
+        { colorId: 'yellow', dish: 'Purgatory Feast',   price: 880, icon: '🍗' },
+        { colorId: 'purple', dish: 'Necro Crown Cake',  price: 990, icon: '🎂' },
+        { colorId: 'orange', dish: 'Trainmaster Platter', price: 1200, icon: '🍽️' }
+      ]
+    ];
+
+    const Game1 = {
+      active: false,
+      level: 1,
+      coins: 0,
+      timer: 5.0,
+      queue: [],
+      totalCustomers: 0,
+      activeMenu: [],
+
+      start(resetAll = true) {
+        AudioEngine.init();
+        if (resetAll) {
+          this.level = 1;
+          this.coins = 0;
+        }
+        this.active = true;
+        Game2.active = false;
+
+        // 3D Scene setup
+        stationGroup.visible = true;
+        cabinGroup.visible = false;
+        camera.position.set(0, 2.2, 6.5);
+        reaperMesh.position.set(3.2, 0, -3.5);
+        trainGroup.position.set(-3.0, 0, -4);
+        trainSpeed = 0;
+
+        this.setupLevel();
+        showScreen('screen-game1');
+        AudioEngine.playTrainHorn();
+        AudioEngine.speak(`Level ${this.level}. Serve all color-coded passengers in 5 seconds!`, 0.75, 1.15);
+      },
+
+      setupLevel() {
+        this.timer = 5.0; // Strictly 5 seconds start!
+        const tierIndex = this.level <= 15 ? 0 : (this.level <= 45 ? 1 : 2);
+        this.activeMenu = MENU_TIERS[tierIndex];
+        document.getElementById('g1-menu-tier').textContent = `TIER ${tierIndex + 1} UPGRADED MENU`;
+
+        // Customer count scales smoothly with level (starts at 3, grows up to 14 at high levels)
+        const count = Math.min(14, 2 + Math.ceil(this.level / 7));
+        this.totalCustomers = count;
+        this.queue = [];
+
+        for (let i = 0; i < count; i++) {
+          const menuChoice = this.activeMenu[Math.floor(Math.random() * this.activeMenu.length)];
+          const colorInfo = COLOR_PALETTE.find(c => c.id === menuChoice.colorId);
+          this.queue.push({
+            ...colorInfo,
+            dish: menuChoice.dish,
+            price: menuChoice.price,
+            icon: menuChoice.icon
+          });
+        }
+
+        this.renderUI();
+        update3DCustomers(this.queue);
+      },
+
+      renderUI() {
+        document.getElementById('g1-level').textContent = this.level;
+        document.getElementById('g1-coins').textContent = this.coins.toLocaleString();
+        document.getElementById('g1-remaining').textContent = this.queue.length;
+        document.getElementById('g1-total').textContent = this.totalCustomers;
+        document.getElementById('g1-timer').textContent = Math.max(0, this.timer).toFixed(2) + 's';
+
+        // Render Color-Coded Waiting Passengers
+        const qEl = document.getElementById('g1-customer-queue');
+        qEl.innerHTML = this.queue.map((cust, i) => `
+          <div class="flex items-center gap-2 px-3 py-2 rounded-2xl border-2 ${cust.bg} ${cust.border} ${cust.text} ${i === 0 ? 'ring-4 ring-white scale-105 shadow-lg' : 'opacity-75'} transition-all">
+            <span class="text-base">${cust.icon}</span>
+            <div class="leading-tight">
+              <div class="font-cyber text-[10px] font-black">${i === 0 ? '▶ NEXT: ' : ''}${cust.name}</div>
+              <div class="text-[11px] font-bold">${cust.dish} (₱${cust.price})</div>
+            </div>
+          </div>
+        `).join('');
+
+        // Render Color-Coded Menu Buttons with Amounts
+        const mEl = document.getElementById('g1-menu-grid');
+        mEl.innerHTML = this.activeMenu.map(item => {
+          const c = COLOR_PALETTE.find(col => col.id === item.colorId);
+          return `
+            <button onclick="Game1.serveDish('${item.colorId}')" class="p-3 rounded-2xl border-2 ${c.bg} ${c.border} ${c.text} hover:brightness-110 active:scale-95 transition shadow-lg flex flex-col items-center justify-center text-center">
+              <div class="flex items-center gap-1.5 font-cyber text-xs font-black">
+                <span>${item.icon}</span>
+                <span>${c.name}</span>
+              </div>
+              <div class="text-xs font-extrabold mt-0.5">${item.dish}</div>
+              <div class="mt-1 px-2 py-0.5 rounded-full bg-black/40 font-cyber text-[11px] font-black text-amber-300">
+                ₱${item.price}
+              </div>
+            </button>
+          `;
+        }).join('');
+      },
+
+      serveDish(colorId) {
+        if (!this.active || this.queue.length === 0) return;
+        const targetCustomer = this.queue[0];
+        const clickedItem = this.activeMenu.find(m => m.colorId === colorId);
+        const feedbackEl = document.getElementById('g1-feedback');
+
+        if (targetCustomer.id === colorId) {
+          // CORRECT ORDER: +1 second, +Coins, passenger boards train!
+          this.timer += 1.0;
+          this.coins += targetCustomer.price;
+          this.queue.shift();
+
+          AudioEngine.playServeChime();
+          feedbackEl.textContent = `✅ BOARDED! +1.0s & +₱${targetCustomer.price}`;
+          feedbackEl.className = 'font-bold text-emerald-400';
+
+          update3DCustomers(this.queue);
+
+          if (this.queue.length === 0) {
+            // Wave Cleared!
+            this.active = false;
+            if (this.level >= 100) {
+              triggerLevel100Victory('GHOST TRAIN STATION DINER', `₱${this.coins.toLocaleString()} Soul Coins`);
+            } else {
+              AudioEngine.speak(`All aboard! Level ${this.level} cleared!`, 0.9, 1.15);
+              this.level++;
+              setTimeout(() => {
+                this.active = true;
+                this.setupLevel();
+              }, 450);
+            }
+            return;
+          }
+        } else {
+          // WRONG ORDER: -1 second penalty, -Coins penalty!
+          const penalty = clickedItem ? clickedItem.price : 50;
+          this.timer = Math.max(0, this.timer - 1.0);
+          this.coins = Math.max(0, this.coins - penalty);
+
+          AudioEngine.playWrongBuzz();
+          flashHorrorScreen();
+          feedbackEl.textContent = `❌ WRONG COLOR! -1.0s & -₱${penalty}`;
+          feedbackEl.className = 'font-bold text-rose-400';
+        }
+
+        this.renderUI();
+      },
+
+      update(dt) {
+        if (!this.active) return;
+        this.timer -= dt;
+        const timerEl = document.getElementById('g1-timer');
+        const timerBox = document.getElementById('g1-timer-box');
+
+        if (this.timer <= 2.0) {
+          timerBox.classList.add('danger-pulse');
+        } else {
+          timerBox.classList.remove('danger-pulse');
+        }
+
+        if (this.timer <= 0) {
+          this.timer = 0;
+          timerEl.textContent = '0.00s';
+          this.triggerReaperFailure();
+        } else {
+          timerEl.textContent = this.timer.toFixed(2) + 's';
+        }
+      },
+
+      triggerReaperFailure() {
+        this.active = false;
+        trainSpeed = 18; // Ghost train departs without remaining customers!
+        reaperMesh.position.set(0, 0, 3.6); // Grim Reaper manifests inside the restaurant!
+        AudioEngine.playTrainHorn();
+        AudioEngine.playJumpscare();
+        flashHorrorScreen(true);
+        AudioEngine.speak('The train has left! The Grim Reaper claims your soul and the unserved customers to Purgatory and Inferno!', 0.55, 0.95);
+
+        logGameRun('GHOST TRAIN DINER', this.level, 'CLAIMED BY REAPER', `₱${this.coins.toLocaleString()} Coins`);
+
+        showResultModal({
+          isVictory: false,
+          badge: 'PURGATORY & INFERNO DOOM',
+          title: 'GRIM REAPER CLAIMS YOU!',
+          desc: `${this.queue.length} passenger(s) were left unserved when the Ghost Train departed! The Grim Reaper manifested inside the diner to drag your soul and theirs into Inferno.`,
+          level: this.level,
+          scoreText: `₱${this.coins.toLocaleString()}`,
+          onRetry: () => this.start(true)
+        });
+      }
+    };
+
+    /**
+     * ============================================================================
+     * 5. GAME 2: VIRAL VLOGGER CURSE — GHOST TRAIN (DIRECT MOUSE PLOT CONTROL, 3s)
+     * ============================================================================
+     */
+    const METRIC_LABELS = [
+      'LIVE VIEWS',
+      'LIKES SURGE',
+      'VIRAL SHARES',
+      'COMMENTS FLOOD',
+      'SUBSCRIBERS SPIKE'
+    ];
+
+    const Game2 = {
+      active: false,
+      level: 1,
+      timer: 3.0, // Strictly 3 seconds per level!
+      targetMin: 250000,
+      targetMax: 420000,
+      currentPlotVal: 0,
+      isInsideTarget: false,
+
+      start(resetAll = true) {
+        AudioEngine.init();
+        if (resetAll) {
+          this.level = 1;
+        }
+        this.active = true;
+        Game1.active = false;
+
+        // 3D Scene setup: Inside Haunted Train Cabin
+        stationGroup.visible = false;
+        cabinGroup.visible = true;
+        camera.position.set(0, 1.65, 3.8);
+        ghostVloggerMesh.position.set(0, 0, -6.5);
+
+        this.setupLevel();
+        showScreen('screen-game2');
+        AudioEngine.speak(`Level ${this.level}. Plot your mouse inside the safe ruler zone for 3 seconds! Do not hit 1 million!`, 0.8, 1.15);
+      },
+
+      setupLevel() {
+        this.timer = 3.0;
+        // Safe zone width shrinks as level progresses from 1 to 100 (from 20% down to 5.5%)
+        const zoneWidthPct = Math.max(5.5, 20 - (this.level * 0.145));
+        // Keep safe zone strictly below the 88% (1,000,000 fatal) mark
+        const zoneStartPct = 10 + Math.random() * (74 - zoneWidthPct);
+        const zoneEndPct = zoneStartPct + zoneWidthPct;
+
+        this.targetMin = Math.round((zoneStartPct / 100) * 1000000);
+        this.targetMax = Math.round((zoneEndPct / 100) * 1000000);
+
+        const safeZoneEl = document.getElementById('g2-safe-zone');
+        safeZoneEl.style.left = zoneStartPct + '%';
+        safeZoneEl.style.width = zoneWidthPct + '%';
+
+        document.getElementById('g2-level').textContent = this.level;
+        document.getElementById('g2-metric-type').textContent = METRIC_LABELS[(this.level - 1) % METRIC_LABELS.length];
+        document.getElementById('g2-target-text').textContent = `${this.targetMin.toLocaleString()} – ${this.targetMax.toLocaleString()}`;
+        document.getElementById('g2-timer').textContent = '3.00s';
+
+        this.evaluatePointerPosition();
+      },
+
+      handlePointerOnRuler(clientX) {
+        if (!this.active) return;
+        const track = document.getElementById('g2-ruler-track');
+        const rect = track.getBoundingClientRect();
+        const ratio = Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+
+        this.currentPlotVal = Math.round(ratio * 1000000);
+        const needle = document.getElementById('g2-mouse-needle');
+        needle.style.left = (ratio * 100) + '%';
+
+        document.getElementById('g2-current-val').textContent = this.currentPlotVal.toLocaleString();
+
+        // Immediate death if player touches the 1,000,000 Viral Greed zone (>= 880,000 / 1M threshold)
+        if (ratio >= 0.88) {
+          this.currentPlotVal = 1000000;
+          document.getElementById('g2-current-val').textContent = '1,000,000';
+          this.triggerGhostAttack('YOU HIT 1,000,000 VIRAL FAME! The Ghost Train entity found your livestream—no escape!');
+          return;
+        }
+
+        this.evaluatePointerPosition();
+      },
+
+      evaluatePointerPosition() {
+        const pill = document.getElementById('g2-status-pill');
+        const valEl = document.getElementById('g2-current-val');
+
+        if (this.currentPlotVal >= this.targetMin && this.currentPlotVal <= this.targetMax) {
+          this.isInsideTarget = true;
+          pill.textContent = '✅ LOCKED ON TARGET PLOT — HOLD STEADY!';
+          pill.className = 'px-3 py-1 rounded-full font-cyber text-xs font-black bg-emerald-950 text-emerald-300 border border-emerald-400';
+          valEl.className = 'text-emerald-400';
+        } else {
+          this.isInsideTarget = false;
+          pill.textContent = '⚠️ OFF TARGET — MOVE MOUSE TO GREEN PLOT!';
+          pill.className = 'px-3 py-1 rounded-full font-cyber text-xs font-black bg-rose-950 text-rose-300 border border-rose-500';
+          valEl.className = 'text-rose-400';
+        }
+      },
+
+      update(dt) {
+        if (!this.active) return;
+        this.timer -= dt;
+        const timerEl = document.getElementById('g2-timer');
+
+        // Move ghost closer in 3D cabin if player is off-target
+        if (!this.isInsideTarget) {
+          ghostVloggerMesh.position.z = Math.min(2.2, ghostVloggerMesh.position.z + dt * 2.4);
+        } else {
+          ghostVloggerMesh.position.z = Math.max(-6.5, ghostVloggerMesh.position.z - dt * 3.0);
+        }
+
+        if (this.timer <= 0) {
+          this.timer = 0;
+          timerEl.textContent = '0.00s';
+
+          if (this.isInsideTarget) {
+            // Survived the 3 seconds accurately on target!
+            this.active = false;
+            AudioEngine.playServeChime();
+            if (this.level >= 100) {
+              triggerLevel100Victory('VIRAL VLOGGER CURSE', `${this.currentPlotVal.toLocaleString()} Safe Plot`);
+            } else {
+              this.level++;
+              setTimeout(() => {
+                this.active = true;
+                this.setupLevel();
+              }, 350);
+            }
+          } else {
+            this.triggerGhostAttack(`Time ran out at ${this.currentPlotVal.toLocaleString()}—you missed the exact Safe Target Plot (${this.targetMin.toLocaleString()}–${this.targetMax.toLocaleString()})!`);
+          }
+        } else {
+          timerEl.textContent = this.timer.toFixed(2) + 's';
+        }
+      },
+
+      triggerGhostAttack(reasonText) {
+        this.active = false;
+        ghostVloggerMesh.position.set(0, 0, 2.7); // Ghost lunges into camera face
+        AudioEngine.playJumpscare();
+        flashHorrorScreen(true);
+        AudioEngine.speak('One million reached! No escape! Your soul belongs to the Ghost Train!', 0.55, 0.95);
+
+        logGameRun('VIRAL VLOGGER CURSE', this.level, 'DRAGGED TO HELL', `${this.currentPlotVal.toLocaleString()} Engagement`);
+
+        showResultModal({
+          isVictory: false,
+          badge: 'CURSED FAME • NO ESCAPE',
+          title: 'THE GHOST FOUND YOU!',
+          desc: reasonText,
+          level: this.level,
+          scoreText: `${this.currentPlotVal.toLocaleString()}`,
+          onRetry: () => this.start(true)
+        });
+      }
+    };
+
+    /**
+     * ============================================================================
+     * 6. UI NAVIGATION, LEVEL 100 VICTORY SEALING & ANIMATION LOOP
+     * ============================================================================
+     */
+    function showScreen(screenId) {
+      ['screen-hub', 'screen-game1', 'screen-game2'].forEach(id => {
+        document.getElementById(id).classList.add('hidden');
+      });
+      document.getElementById(screenId).classList.remove('hidden');
+
+      const backBtn = document.getElementById('btn-back-hub');
+      if (screenId === 'screen-hub') {
+        backBtn.classList.add('hidden');
+        Game1.active = false;
+        Game2.active = false;
+        stationGroup.visible = true;
+        cabinGroup.visible = false;
+        trainSpeed = 0;
+        trainGroup.position.set(-3.0, 0, -4);
+        reaperMesh.position.set(3.2, 0, -3.5);
+      } else {
+        backBtn.classList.remove('hidden');
+      }
+    }
+
+    function flashHorrorScreen(severe = false) {
+      const flash = document.getElementById('jumpscare-flash');
+      const body = document.body;
+      flash.style.backgroundColor = severe ? 'rgba(220, 38, 38, 0.65)' : 'rgba(220, 38, 38, 0.32)';
+      body.classList.add('shake-active');
+      setTimeout(() => {
+        flash.style.backgroundColor = 'rgba(220, 38, 38, 0)';
+        body.classList.remove('shake-active');
+      }, severe ? 650 : 280);
+    }
+
+    let pendingVictoryData = null;
+
+    function triggerLevel100Victory(gameName, statsText) {
+      AudioEngine.playServeChime();
+      AudioEngine.speak('Congratulations! You survived Level 100! Enter your name to etch it permanently into the Hall of Fame forever!', 0.95, 1.05);
+      logGameRun(gameName, 100, 'VICTORY', statsText);
+
+      pendingVictoryData = { gameName, statsText };
+
+      document.getElementById('modal-lvl100-form').classList.remove('hidden');
+      document.getElementById('immortal-saved-msg').classList.add('hidden');
+      document.getElementById('btn-save-immortal').disabled = false;
+      document.getElementById('input-winner-name').value = '';
+
+      showResultModal({
+        isVictory: true,
+        badge: '🏆 LEVEL 100 IMMORTAL CHAMPION',
+        title: 'CURSE BROKEN — YOU SURVIVED!',
+        desc: 'You conquered all 100 levels of the Ghost Train! Seal your name below so it remains saved permanently with a real-time timestamp and can never be deleted.',
+        level: 100,
+        scoreText: statsText,
+        onRetry: () => {
+          document.getElementById('modal-overlay').classList.add('hidden');
+          showScreen('screen-hub');
+        }
+      });
+    }
+
+    function showResultModal({ isVictory, badge, title, desc, level, scoreText, onRetry }) {
+      const overlay = document.getElementById('modal-overlay');
+      const card = document.getElementById('modal-card');
+      const badgeEl = document.getElementById('modal-badge');
+      const titleEl = document.getElementById('modal-title');
+      const primaryBtn = document.getElementById('btn-modal-primary');
+
+      if (!isVictory) {
+        document.getElementById('modal-lvl100-form').classList.add('hidden');
+      }
+
+      card.className = isVictory
+        ? 'w-full max-w-lg bg-slate-950 border-2 border-amber-400 rounded-3xl p-6 sm:p-7 text-center shadow-[0_0_50px_rgba(251,191,36,0.5)]'
+        : 'w-full max-w-lg bg-slate-950 border-2 border-rose-500 rounded-3xl p-6 sm:p-7 text-center shadow-[0_0_50px_rgba(255,30,86,0.5)]';
+
+      badgeEl.textContent = badge;
+      titleEl.textContent = title;
+      titleEl.className = isVictory
+        ? 'font-cyber text-2xl sm:text-3xl font-black text-amber-400 mb-2'
+        : 'font-horror text-4xl sm:text-5xl text-rose-500 mb-2';
+
+      document.getElementById('modal-desc').textContent = desc;
+      document.getElementById('modal-stat-level').textContent = level + ' / 100';
+      document.getElementById('modal-stat-score').textContent = scoreText;
+
+      primaryBtn.textContent = isVictory ? '🏆 VIEW HALL OF FAME' : '↻ TRY AGAIN (LEVEL 1)';
+      primaryBtn.onclick = () => {
+        overlay.classList.add('hidden');
+        if (isVictory) {
+          renderHistoryModal();
+          document.getElementById('history-overlay').classList.remove('hidden');
+        } else {
+          onRetry();
+        }
+      };
+
+      overlay.classList.remove('hidden');
+    }
+
+    // Bind UI Event Listeners
+    document.getElementById('btn-start-game1').addEventListener('click', () => Game1.start(true));
+    document.getElementById('btn-start-game2').addEventListener('click', () => Game2.start(true));
+    document.getElementById('btn-back-hub').addEventListener('click', () => showScreen('screen-hub'));
+    document.getElementById('btn-modal-hub').addEventListener('click', () => {
+      document.getElementById('modal-overlay').classList.add('hidden');
+      showScreen('screen-hub');
+    });
+
+    document.getElementById('btn-vr-toggle').addEventListener('click', () => {
+      document.body.classList.toggle('vr-mode');
+      const isVR = document.body.classList.contains('vr-mode');
+      document.getElementById('vr-status').textContent = isVR ? 'ON' : 'OFF';
+    });
+
+    document.getElementById('btn-audio-toggle').addEventListener('click', () => AudioEngine.toggle());
+
+    document.getElementById('btn-open-history').addEventListener('click', () => {
+      renderHistoryModal();
+      document.getElementById('history-overlay').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-close-history').addEventListener('click', () => {
+      document.getElementById('history-overlay').classList.add('hidden');
+    });
+
+    document.getElementById('btn-clear-runs').addEventListener('click', () => {
+      // Only clears non-100 run logs; Level 100 Immortal records are NEVER touched or deleted
+      localStorage.removeItem(STORAGE_RUNS_KEY);
+      renderHistoryModal();
+    });
+
+    document.getElementById('btn-save-immortal').addEventListener('click', () => {
+      if (!pendingVictoryData) return;
+      const nameVal = document.getElementById('input-winner-name').value.trim() || 'IMMORTAL VLOGGER';
+      saveImmortalWinner(nameVal, pendingVictoryData.gameName, pendingVictoryData.statsText);
+      document.getElementById('immortal-saved-msg').classList.remove('hidden');
+      document.getElementById('btn-save-immortal').disabled = true;
+    });
+
+    // Direct Mouse & Touch Plot Movement on Game 2 Ruler
+    const rulerTrack = document.getElementById('g2-ruler-track');
+    rulerTrack.addEventListener('mousemove', e => Game2.handlePointerOnRuler(e.clientX));
+    rulerTrack.addEventListener('touchmove', e => {
+      if (e.touches && e.touches[0]) {
+        Game2.handlePointerOnRuler(e.touches[0].clientX);
+      }
+    }, { passive: true });
+    rulerTrack.addEventListener('touchstart', e => {
+      if (e.touches && e.touches[0]) {
+        Game2.handlePointerOnRuler(e.touches[0].clientX);
+      }
+    }, { passive: true });
+
+    // Main Render & Game Loop
+    let lastFrameTime = performance.now();
+    function animateLoop(now) {
+      requestAnimationFrame(animateLoop);
+      const dt = Math.min(0.1, (now - lastFrameTime) / 1000);
+      lastFrameTime = now;
+
+      // Update active game timers
+      Game1.update(dt);
+      Game2.update(dt);
+
+      // Animate 3D Camera VR Look
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = cameraYaw;
+      camera.rotation.x = cameraPitch;
+
+      // Animate 3D Ghost Train & Grim Reaper hover
+      const pulse = Math.sin(now * 0.003);
+      if (stationGroup.visible) {
+        reaperMesh.position.y = pulse * 0.15;
+        if (trainSpeed > 0) {
+          trainGroup.position.z += trainSpeed * dt;
+        }
+        customer3DMeshes.forEach((m, idx) => {
+          m.position.y = Math.sin(now * 0.005 + idx) * 0.08;
+        });
+      }
+      if (cabinGroup.visible) {
+        ghostVloggerMesh.rotation.y += dt * 1.8;
+        ghostVloggerMesh.position.y = Math.sin(now * 0.006) * 0.15;
+      }
+
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      init3DScene();
+      renderHistoryModal();
+      animateLoop(performance.now());
+    };
+  </script>
+</body>
+</html>
